@@ -1,0 +1,17 @@
+{
+  "name": "tastyrock-mirror",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Public bulk mirror of TastyRock catalog metadata and latest prices",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "refresh:catalog": "node scripts/refresh.mjs catalog",
+    "refresh:prices": "node scripts/refresh.mjs prices",
+    "publish:catalog": "node scripts/refresh.mjs catalog --publish",
+    "publish:prices": "node scripts/refresh.mjs prices --publish"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
