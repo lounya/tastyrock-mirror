@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PAGE_LIMIT,
-  SITEMAP_LIMIT,
+  PAGE_OVERLAP,
   isSafeAppid,
   sanitizeItem,
   fetchGamesList,
   fetchGameCatalog,
-  fetchSitemapNames,
-  assertMatchesSitemap,
+  fetchCatalogItemByName,
+  fetchCatalogForGame,
+  CatalogItemNotFoundError,
   fetchGamePrices,
 } from '../scripts/lib/api.mjs';
 
@@ -149,11 +150,11 @@ test('fetchGameCatalog accepts an empty catalog with total 0', async () => {
   assert.deepEqual(await fetchGameCatalog(client, 730, { baseUrl: BASE }), []);
 });
 
-test('fetchGameCatalog rejects duplicates, wrong appids, gaps, and mismatched totals', async () => {
+test('fetchGameCatalog rejects duplicates within a page, wrong appids, gaps, and impossible pages', async () => {
   const cases = [
     {
-      name: 'duplicate',
-      handler: (url) => ({
+      name: 'duplicate in one page',
+      handler: () => ({
         appid: 570,
         items: [
           { appid: 570, market_hash_name: 'A' },
@@ -193,18 +194,6 @@ test('fetchGameCatalog rejects duplicates, wrong appids, gaps, and mismatched to
       error: /incomplete catalog/i,
     },
     {
-      name: 'total shrinks',
-      handler: (url) => {
-        const offset = Number(url.searchParams.get('offset'));
-        return {
-          appid: 570,
-          items: offset === 0 ? [{ appid: 570, market_hash_name: 'A' }] : [],
-          total: offset === 0 ? 3 : 2,
-        };
-      },
-      error: /total changed/i,
-    },
-    {
       name: 'too many items',
       handler: () => ({
         appid: 570,
@@ -228,68 +217,254 @@ test('fetchGameCatalog rejects duplicates, wrong appids, gaps, and mismatched to
   }
 });
 
-test('fetchSitemapNames paginates with limit 10000 and returns names in source order', async () => {
-  const names = ['Alpha', 'Beta', 'Gamma'];
+test('fetchGameCatalog tolerates live total drift with overlapping pages', async () => {
+  const initial = Array.from({ length: 210 }, (_, index) => `Item-${String(index).padStart(3, '0')}`);
+  const items = [...initial];
   const client = makeClient((url) => {
     const offset = Number(url.searchParams.get('offset'));
     const limit = Number(url.searchParams.get('limit'));
-    assert.equal(url.pathname, '/api/public/sitemap/catalog');
-    assert.equal(url.searchParams.get('appid'), '570');
-    assert.equal(limit, SITEMAP_LIMIT);
+    if (offset === PAGE_LIMIT - PAGE_OVERLAP) {
+      items.splice(5, 1);
+      items.push('Item-ZZZ');
+    }
     return {
       appid: 570,
-      items: names.slice(offset, offset + 2).map((name) => ({ market_hash_name: name, updated_at: 1 })),
+      items: items.slice(offset, offset + limit).map((name) => ({ appid: 570, market_hash_name: name })),
       limit,
       offset,
-      total: names.length,
+      total: items.length,
     };
   });
-  assert.deepEqual(await fetchSitemapNames(client, 570, { baseUrl: BASE }), names);
-  assert.deepEqual(client.calls.map((call) => call.url.searchParams.get('offset')), ['0', '2']);
+
+  const result = await fetchGameCatalog(client, 570, { baseUrl: BASE });
+  const names = result.map((item) => item.market_hash_name);
+  assert.equal(names.length, initial.length + 1);
+  for (const name of initial) assert.ok(names.includes(name), name);
+  assert.ok(names.includes('Item-ZZZ'));
+  assert.deepEqual(
+    client.calls.map((call) => call.url.searchParams.get('offset')),
+    ['0', String(PAGE_LIMIT - PAGE_OVERLAP), String(2 * (PAGE_LIMIT - PAGE_OVERLAP))],
+  );
 });
 
-test('fetchSitemapNames rejects duplicates, gaps, and count mismatches', async () => {
+test('fetchGameCatalog stops cleanly when total shrinks below the next offset', async () => {
+  const items = Array.from({ length: 205 }, (_, index) => `Item-${String(index).padStart(3, '0')}`);
+  const client = makeClient((url) => {
+    const offset = Number(url.searchParams.get('offset'));
+    const limit = Number(url.searchParams.get('limit'));
+    if (offset === PAGE_LIMIT - PAGE_OVERLAP) items.length = 140;
+    return {
+      appid: 570,
+      items: items.slice(offset, offset + limit).map((name) => ({ appid: 570, market_hash_name: name })),
+      limit,
+      offset,
+      total: items.length,
+    };
+  });
+
+  const result = await fetchGameCatalog(client, 570, { baseUrl: BASE });
+  assert.equal(result.length, 140);
+  assert.deepEqual(
+    client.calls.map((call) => call.url.searchParams.get('offset')),
+    ['0', String(PAGE_LIMIT - PAGE_OVERLAP)],
+  );
+});
+
+test('fetchCatalogItemByName searches a 100-char q prefix, paginates matches, and strips price fields', async () => {
+  const longName = `X-${'y'.repeat(140)}`;
+  const query = longName.slice(0, 100);
+  const matches = Array.from({ length: 105 }, (_, index) => ({
+    appid: 570,
+    market_hash_name: `Match-${String(index).padStart(3, '0')}`,
+    price_cents: 1,
+  }));
+  matches.push({
+    appid: 570,
+    market_hash_name: longName,
+    name: 'Long item',
+    price_cents: 5,
+    seller_price_cents_min: 6,
+    extra: 'kept',
+  });
+  const client = makeClient((url) => {
+    assert.equal(url.pathname, '/api/public/catalog');
+    assert.equal(url.searchParams.get('appid'), '570');
+    assert.equal(url.searchParams.get('sort'), 'name');
+    assert.equal(url.searchParams.get('q'), query);
+    assert.equal(url.searchParams.get('limit'), String(PAGE_LIMIT));
+    const offset = Number(url.searchParams.get('offset'));
+    return {
+      appid: 570,
+      items: matches.slice(offset, offset + PAGE_LIMIT),
+      limit: PAGE_LIMIT,
+      offset,
+      total: matches.length,
+    };
+  });
+
+  const item = await fetchCatalogItemByName(client, 570, longName, { baseUrl: BASE });
+  assert.equal(item.market_hash_name, longName);
+  assert.equal(item.extra, 'kept');
+  assert.equal('price_cents' in item, false);
+  assert.equal('seller_price_cents_min' in item, false);
+  assert.deepEqual(
+    client.calls.map((call) => call.url.searchParams.get('offset')),
+    ['0', String(PAGE_LIMIT - PAGE_OVERLAP)],
+  );
+});
+
+test('fetchCatalogItemByName throws a typed not-found error', async () => {
+  const client = makeClient(() => ({ appid: 570, items: [], limit: PAGE_LIMIT, offset: 0, total: 0 }));
   await assert.rejects(
-    fetchSitemapNames(
-      makeClient(() => ({
+    fetchCatalogItemByName(client, 570, 'Missing', { baseUrl: BASE }),
+    (error) => error instanceof CatalogItemNotFoundError && /not found/i.test(error.message),
+  );
+});
+
+test('fetchCatalogForGame reconciles a drifted crawl with an atomic price name set', async () => {
+  const crawled = [
+    { appid: 570, market_hash_name: 'B', name: 'Bee', price_cents: 2, volume: 4 },
+    { appid: 570, market_hash_name: 'EXTRA', name: 'Extra', price_cents: 3 },
+  ];
+  const searched = [
+    { appid: 570, market_hash_name: 'A', name: 'Ay', price_cents: 1, volume: 7 },
+  ];
+  let priceCalls = 0;
+  const client = makeClient((url, options) => {
+    if (url.pathname === '/api/public/catalog') {
+      const q = url.searchParams.get('q');
+      const items = q === null ? crawled : searched;
+      const offset = Number(url.searchParams.get('offset'));
+      const limit = Number(url.searchParams.get('limit'));
+      return {
+        appid: 570,
+        items: items.slice(offset, offset + limit),
+        limit,
+        offset,
+        total: items.length,
+      };
+    }
+    if (url.pathname === '/api/public/prices/570') {
+      priceCalls += 1;
+      assert.deepEqual(options, { kind: 'price' });
+      return {
+        appid: 570,
+        currency: 'USD',
+        generated_at: 1,
+        count: 2,
         items: [
-          { market_hash_name: 'A' },
-          { market_hash_name: 'A' },
+          { market_hash_name: 'A', price_cents: 10, updated_at: 1 },
+          { market_hash_name: 'B', price_cents: 20, updated_at: 1 },
         ],
-        total: 2,
-      })),
-      570,
-      { baseUrl: BASE },
-    ),
-    /duplicate/i,
-  );
-  await assert.rejects(
-    fetchSitemapNames(
-      makeClient((url) => ({
-        items: Number(url.searchParams.get('offset')) === 0 ? [{ market_hash_name: 'A' }] : [],
-        total: 2,
-      })),
-      570,
-      { baseUrl: BASE },
-    ),
-    /incomplete sitemap/i,
-  );
-  await assert.rejects(
-    fetchSitemapNames(
-      makeClient(() => ({ items: [], total: 1 })),
-      570,
-      { baseUrl: BASE },
-    ),
-    /incomplete sitemap/i,
+      };
+    }
+    throw new Error(`unexpected request ${url.pathname}`);
+  });
+
+  const items = await fetchCatalogForGame(client, 570, {
+    baseUrl: BASE,
+    now: () => 1_700_000_000_000,
+  });
+  assert.deepEqual(items.map((item) => item.market_hash_name), ['A', 'B']);
+  assert.equal(items.find((item) => item.market_hash_name === 'A').volume, 7);
+  assert.ok(items.every((item) => !('price_cents' in item)));
+  assert.equal(priceCalls, 1);
+  assert.deepEqual(
+    client.calls.map((call) => call.url.pathname),
+    ['/api/public/catalog', '/api/public/prices/570', '/api/public/catalog'],
   );
 });
 
-test('assertMatchesSitemap accepts equal sets and rejects missing or extra names', () => {
-  const items = [{ market_hash_name: 'A' }, { market_hash_name: 'B' }];
-  assert.doesNotThrow(() => assertMatchesSitemap(items, ['B', 'A']));
-  assert.doesNotThrow(() => assertMatchesSitemap(['A', 'B'], ['A', 'B']));
-  assert.throws(() => assertMatchesSitemap(items, ['A', 'B', 'C']), /missing from catalog/i);
-  assert.throws(() => assertMatchesSitemap(items, ['A']), /not in sitemap/i);
+test('fetchCatalogForGame refreshes the price target when a missing name vanished', async () => {
+  let priceCalls = 0;
+  const targets = [['A', 'GHOST'], ['A']];
+  const client = makeClient((url) => {
+    if (url.pathname === '/api/public/catalog') {
+      const q = url.searchParams.get('q');
+      const items = q === null ? [{ appid: 570, market_hash_name: 'A', name: 'A' }] : [];
+      const offset = Number(url.searchParams.get('offset'));
+      const limit = Number(url.searchParams.get('limit'));
+      return { appid: 570, items: items.slice(offset, offset + limit), limit, offset, total: items.length };
+    }
+    if (url.pathname === '/api/public/prices/570') {
+      const names = targets[priceCalls++];
+      return {
+        appid: 570,
+        currency: 'USD',
+        generated_at: 1,
+        count: names.length,
+        items: names.map((market_hash_name) => ({ market_hash_name, updated_at: 1 })),
+      };
+    }
+    throw new Error(`unexpected request ${url.pathname}`);
+  });
+
+  const items = await fetchCatalogForGame(client, 570, {
+    baseUrl: BASE,
+    now: () => 1_700_000_000_000,
+  });
+  assert.deepEqual(items.map((item) => item.market_hash_name), ['A']);
+  assert.equal(priceCalls, 2);
+});
+
+test('fetchCatalogForGame refuses an implausibly large q backfill', async () => {
+  const targetNames = Array.from({ length: 201 }, (_, index) =>
+    `Missing-${String(index).padStart(3, '0')}`);
+  const client = makeClient((url) => {
+    if (url.pathname === '/api/public/catalog') {
+      assert.equal(url.searchParams.get('q'), null);
+      return { appid: 570, items: [], limit: PAGE_LIMIT, offset: 0, total: 0 };
+    }
+    if (url.pathname === '/api/public/prices/570') {
+      return {
+        appid: 570,
+        currency: 'USD',
+        generated_at: 1,
+        count: targetNames.length,
+        items: targetNames.map((market_hash_name) => ({ market_hash_name, updated_at: 1 })),
+      };
+    }
+    throw new Error(`unexpected request ${url.pathname}`);
+  });
+
+  await assert.rejects(
+    fetchCatalogForGame(client, 570, { baseUrl: BASE, now: () => 1_700_000_000_000 }),
+    /missing 201 of 201 target names/i,
+  );
+  assert.equal(client.calls.some((call) => call.url.searchParams.get('q') !== null), false);
+});
+
+test('fetchCatalogForGame fails when a name stays in the target but cannot be fetched', async () => {
+  let priceCalls = 0;
+  const client = makeClient((url) => {
+    if (url.pathname === '/api/public/catalog') {
+      const q = url.searchParams.get('q');
+      const items = q === null ? [{ appid: 570, market_hash_name: 'A', name: 'A' }] : [];
+      const offset = Number(url.searchParams.get('offset'));
+      const limit = Number(url.searchParams.get('limit'));
+      return { appid: 570, items: items.slice(offset, offset + limit), limit, offset, total: items.length };
+    }
+    if (url.pathname === '/api/public/prices/570') {
+      priceCalls += 1;
+      return {
+        appid: 570,
+        currency: 'USD',
+        generated_at: 1,
+        count: 2,
+        items: [
+          { market_hash_name: 'A', updated_at: 1 },
+          { market_hash_name: 'GHOST', updated_at: 1 },
+        ],
+      };
+    }
+    throw new Error(`unexpected request ${url.pathname}`);
+  });
+
+  await assert.rejects(
+    fetchCatalogForGame(client, 570, { baseUrl: BASE, now: () => 1_700_000_000_000 }),
+    /not found/i,
+  );
+  assert.equal(priceCalls, 2);
 });
 
 test('fetchGamePrices keeps fields, drops notice, sorts, and records fetched_at', async () => {

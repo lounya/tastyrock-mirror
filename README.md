@@ -19,7 +19,7 @@ Each manifest lists every game with its asset file, SHA-256, byte sizes, item co
 
 - One gzip JSONL file per game: `catalog-{snapshot_id}-{appid}.jsonl.gz`, sorted by `market_hash_name`.
 - Every field from `/api/public/catalog` except keys matching `/price/i`: `appid`, `icon`, `item_type`, `market_hash_name`, `name`, `sellers`, `updated_at`, `volume`. Unknown future non-price fields are kept.
-- Item names are cross-checked against `/api/public/sitemap/catalog`.
+- Live catalog pages can change during a long crawl. Pages overlap to tolerate drift, and the item-name set is reconciled against one atomic `/api/public/prices/{appid}` response per game: missing names are looked up through catalog search, removed names are dropped, and price fields from that check are never copied into catalog assets.
 - Icons are metadata keys only; no images are mirrored.
 
 ### Latest prices
@@ -75,6 +75,7 @@ Manifest fields:
 
 - GitHub Actions on `ubuntu-latest`, no secrets beyond `GITHUB_TOKEN`.
 - Catalog: weekly on Sunday at 03:17 UTC. Prices: every 10 minutes. Both support manual dispatch.
+- The catalog job keeps ~10% page overlap over the ~110-minute sweep and uses the whole-game price limiter for one name-check download per game.
 - A shared `tastyrock-mirror` concurrency group keeps catalog and price jobs from overlapping. Scheduled runs are best-effort and may be delayed; trust the manifest `fetched_at` rather than the schedule.
 - A manual catalog dispatch queued behind a prices run can be coalesced with later scheduled runs; dispatch it again if it does not start.
 - GitHub disables scheduled workflows after 60 days without repository activity. Weekly catalog runs normally prevent that; if schedules stop, re-enable them in the Actions tab or run manually.

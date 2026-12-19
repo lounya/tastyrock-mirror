@@ -1,5 +1,6 @@
 export const PAGE_LIMIT = 100;
-export const SITEMAP_LIMIT = 10_000;
+export const PAGE_OVERLAP = 10;
+const MAX_CATALOG_BACKFILL = 200;
 
 function isPlainObject(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -17,10 +18,52 @@ export function isSafeAppid(value) {
   return Number.isSafeInteger(value) && value > 0;
 }
 
+export class CatalogItemNotFoundError extends Error {
+  constructor(appid, name) {
+    super(`Catalog item ${name} for appid ${appid} was not found`);
+    this.name = 'CatalogItemNotFoundError';
+    this.code = 'CATALOG_ITEM_NOT_FOUND';
+    this.appid = appid;
+    this.marketHashName = name;
+  }
+}
+
 export function sanitizeItem(item) {
   return Object.fromEntries(
     Object.entries(item).filter(([key]) => !/price/i.test(key)),
   );
+}
+
+function validateCatalogItem(item, appid) {
+  if (!isPlainObject(item)) {
+    throw new Error(`Catalog item for appid ${appid} must be an object`);
+  }
+  if (typeof item.market_hash_name !== 'string' || item.market_hash_name.length === 0) {
+    throw new Error(`Catalog item for appid ${appid} has no market_hash_name`);
+  }
+  if (item.appid !== appid) {
+    throw new Error(
+      `Catalog item ${item.market_hash_name} has appid ${item.appid}, expected ${appid}`,
+    );
+  }
+}
+
+function validateCatalogPage(data, appid) {
+  if (!isPlainObject(data)) {
+    throw new Error(`Catalog response for appid ${appid} must be a JSON object`);
+  }
+  if (!Array.isArray(data.items)) {
+    throw new Error(`Catalog response for appid ${appid} has no items array`);
+  }
+  if (!Number.isSafeInteger(data.total) || data.total < 0) {
+    throw new Error(`Catalog response for appid ${appid} has invalid total: ${data.total}`);
+  }
+}
+
+function advanceOffset(itemsLength, total, offset) {
+  if (offset + itemsLength >= total) return null;
+  const overlap = itemsLength === PAGE_LIMIT ? PAGE_OVERLAP : 0;
+  return offset + itemsLength - overlap;
 }
 
 function normalizeOptionalInteger(value, label, { allowNull = true } = {}) {
@@ -60,136 +103,129 @@ export async function fetchGamesList(client, { baseUrl }) {
 export async function fetchGameCatalog(client, appid, { baseUrl }) {
   const byName = new Map();
   let offset = 0;
-  let total = null;
 
-  while (total === null || offset < total) {
+  for (;;) {
     const url = `${baseUrl}/api/public/catalog?appid=${appid}&sort=name&limit=${PAGE_LIMIT}&offset=${offset}`;
     const data = await client.getJson(url);
-    if (!isPlainObject(data)) {
-      throw new Error(`Catalog response for appid ${appid} must be a JSON object`);
-    }
-    if (!Array.isArray(data.items)) {
-      throw new Error(`Catalog response for appid ${appid} has no items array`);
-    }
-    if (!Number.isSafeInteger(data.total) || data.total < 0) {
-      throw new Error(`Catalog response for appid ${appid} has invalid total: ${data.total}`);
-    }
-    if (total !== null && data.total !== total) {
-      throw new Error(
-        `Catalog total changed for appid ${appid} at offset ${offset}: ${total} -> ${data.total}`,
-      );
-    }
-    total = data.total;
+    validateCatalogPage(data, appid);
 
     if (data.items.length === 0) {
-      if (offset === total) break;
+      if (offset >= data.total) break;
       throw new Error(
-        `Incomplete catalog for appid ${appid}: empty page at offset ${offset}, total ${total}`,
+        `Incomplete catalog for appid ${appid}: empty page at offset ${offset}, total ${data.total}`,
+      );
+    }
+    if (offset + data.items.length > data.total) {
+      throw new Error(
+        `Incomplete catalog for appid ${appid}: page at offset ${offset} returned ${data.items.length} items, total ${data.total}`,
       );
     }
 
+    const pageNames = new Set();
     for (const item of data.items) {
-      if (!isPlainObject(item)) {
-        throw new Error(`Catalog item for appid ${appid} must be an object`);
-      }
-      if (typeof item.market_hash_name !== 'string' || item.market_hash_name.length === 0) {
-        throw new Error(`Catalog item for appid ${appid} has no market_hash_name`);
-      }
-      if (item.appid !== appid) {
+      validateCatalogItem(item, appid);
+      if (pageNames.has(item.market_hash_name)) {
         throw new Error(
-          `Catalog item ${item.market_hash_name} has appid ${item.appid}, expected ${appid}`,
+          `Duplicate catalog market_hash_name for appid ${appid} on one page: ${item.market_hash_name}`,
         );
       }
-      if (byName.has(item.market_hash_name)) {
-        throw new Error(
-          `Duplicate catalog market_hash_name for appid ${appid}: ${item.market_hash_name}`,
-        );
-      }
+      pageNames.add(item.market_hash_name);
       byName.set(item.market_hash_name, sanitizeItem(item));
     }
-    offset += data.items.length;
+
+    const nextOffset = advanceOffset(data.items.length, data.total, offset);
+    if (nextOffset === null) break;
+    offset = nextOffset;
   }
 
-  if (byName.size !== total) {
-    throw new Error(
-      `Incomplete catalog for appid ${appid}: got ${byName.size} unique items, expected ${total}`,
-    );
-  }
   return [...byName.values()].sort(compareByName);
 }
 
-export async function fetchSitemapNames(client, appid, { baseUrl }) {
-  const names = [];
-  const seen = new Set();
+export async function fetchCatalogItemByName(client, appid, name, { baseUrl }) {
+  if (typeof name !== 'string' || name.length === 0) {
+    throw new Error('Catalog search name must be a non-empty string');
+  }
+  const q = name.slice(0, 100);
   let offset = 0;
-  let total = null;
 
-  while (total === null || offset < total) {
-    const url = `${baseUrl}/api/public/sitemap/catalog?appid=${appid}&limit=${SITEMAP_LIMIT}&offset=${offset}`;
-    const data = await client.getJson(url);
-    if (!isPlainObject(data)) {
-      throw new Error(`Sitemap response for appid ${appid} must be a JSON object`);
-    }
-    if (!Array.isArray(data.items)) {
-      throw new Error(`Sitemap response for appid ${appid} has no items array`);
-    }
-    if (!Number.isSafeInteger(data.total) || data.total < 0) {
-      throw new Error(`Sitemap response for appid ${appid} has invalid total: ${data.total}`);
-    }
-    if (total !== null && data.total !== total) {
-      throw new Error(
-        `Sitemap total changed for appid ${appid} at offset ${offset}: ${total} -> ${data.total}`,
-      );
-    }
-    total = data.total;
+  for (;;) {
+    const params = new URLSearchParams({
+      appid: String(appid),
+      q,
+      sort: 'name',
+      limit: String(PAGE_LIMIT),
+      offset: String(offset),
+    });
+    const data = await client.getJson(`${baseUrl}/api/public/catalog?${params}`);
+    validateCatalogPage(data, appid);
 
     if (data.items.length === 0) {
-      if (offset === total) break;
+      if (offset >= data.total) break;
       throw new Error(
-        `Incomplete sitemap for appid ${appid}: empty page at offset ${offset}, total ${total}`,
+        `Incomplete catalog search for appid ${appid}: empty page at offset ${offset}, total ${data.total}`,
+      );
+    }
+    if (offset + data.items.length > data.total) {
+      throw new Error(
+        `Incomplete catalog search for appid ${appid}: page at offset ${offset} returned ${data.items.length} items, total ${data.total}`,
       );
     }
 
     for (const item of data.items) {
-      const name = isPlainObject(item) ? item.market_hash_name : undefined;
-      if (typeof name !== 'string' || name.length === 0) {
-        throw new Error(`Sitemap item for appid ${appid} has no market_hash_name`);
-      }
-      if (seen.has(name)) {
-        throw new Error(`Duplicate sitemap market_hash_name for appid ${appid}: ${name}`);
-      }
-      seen.add(name);
-      names.push(name);
+      validateCatalogItem(item, appid);
+      if (item.market_hash_name === name) return sanitizeItem(item);
     }
-    offset += data.items.length;
+
+    const nextOffset = advanceOffset(data.items.length, data.total, offset);
+    if (nextOffset === null) break;
+    offset = nextOffset;
   }
 
-  if (names.length !== total) {
-    throw new Error(
-      `Incomplete sitemap for appid ${appid}: got ${names.length} names, expected ${total}`,
-    );
-  }
-  return names;
+  throw new CatalogItemNotFoundError(appid, name);
 }
 
-export function assertMatchesSitemap(items, sitemapNames) {
-  const catalogNames = new Set(
-    items.map((item) => (typeof item === 'string' ? item : item.market_hash_name)),
-  );
-  const sitemap = new Set(sitemapNames);
-
-  const missing = [...sitemap].filter((name) => !catalogNames.has(name));
-  if (missing.length > 0) {
-    throw new Error(
-      `Incomplete catalog: ${missing.length} sitemap names missing from catalog, e.g. ${missing.slice(0, 3).join(', ')}`,
-    );
+export async function fetchCatalogForGame(client, appid, { baseUrl, now = Date.now }) {
+  const byName = new Map();
+  for (const item of await fetchGameCatalog(client, appid, { baseUrl })) {
+    byName.set(item.market_hash_name, item);
   }
 
-  const extra = [...catalogNames].filter((name) => !sitemap.has(name));
-  if (extra.length > 0) {
-    throw new Error(
-      `Catalog has ${extra.length} names not in sitemap, e.g. ${extra.slice(0, 3).join(', ')}`,
-    );
+  for (let refresh = 0; ; refresh += 1) {
+    const priceSnapshot = await fetchGamePrices(client, appid, { baseUrl, now });
+    const target = new Set(priceSnapshot.items.map((item) => item.market_hash_name));
+
+    for (const existing of [...byName.keys()]) {
+      if (!target.has(existing)) byName.delete(existing);
+    }
+
+    const missing = [...target].filter((name) => !byName.has(name));
+    if (missing.length === 0) return [...byName.values()].sort(compareByName);
+    if (missing.length > MAX_CATALOG_BACKFILL) {
+      throw new Error(
+        `Incomplete catalog for appid ${appid}: missing ${missing.length} of ${target.size} target names`,
+      );
+    }
+
+    let targetMoved = false;
+    for (const name of missing) {
+      try {
+        byName.set(name, await fetchCatalogItemByName(client, appid, name, { baseUrl }));
+      } catch (error) {
+        if (error instanceof CatalogItemNotFoundError) {
+          targetMoved = true;
+        } else {
+          throw error;
+        }
+      }
+    }
+
+    if (!targetMoved) return [...byName.values()].sort(compareByName);
+    if (refresh >= 1) {
+      const stillMissing = [...target].filter((name) => !byName.has(name));
+      throw new Error(
+        `Catalog items for appid ${appid} not found after price target refresh: ${stillMissing.slice(0, 5).join(', ')}`,
+      );
+    }
   }
 }
 

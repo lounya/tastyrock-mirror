@@ -5,11 +5,9 @@ import { loadConfig } from './lib/config.mjs';
 import { createPriceLimiter, createRollingLimiter } from './lib/rate.mjs';
 import { createHttpClient } from './lib/http.mjs';
 import {
-  assertMatchesSitemap,
-  fetchGameCatalog,
+  fetchCatalogForGame,
   fetchGamePrices,
   fetchGamesList,
-  fetchSitemapNames,
 } from './lib/api.mjs';
 import {
   POINTER_BRANCHES,
@@ -131,9 +129,10 @@ export async function run({
 
   for (const game of games) {
     if (dataset === 'catalog') {
-      const items = await fetchGameCatalog(client, game.appid, { baseUrl: config.baseUrl });
-      const names = await fetchSitemapNames(client, game.appid, { baseUrl: config.baseUrl });
-      assertMatchesSitemap(items, names);
+      const items = await fetchCatalogForGame(client, game.appid, {
+        baseUrl: config.baseUrl,
+        now,
+      });
       if (items.length === 0 && !config.allowEmptyGames) {
         throw new Error(
           `Game ${game.appid} returned 0 catalog items (set ALLOW_EMPTY_GAMES=1 to override)`,

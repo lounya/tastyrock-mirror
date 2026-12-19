@@ -24,7 +24,17 @@ function json(body, status = 200) {
   });
 }
 
-function apiFetch({ games, catalogs = {}, sitemaps = {}, prices = {} }) {
+function pricePayload(appid, names) {
+  return {
+    appid,
+    currency: 'USD',
+    generated_at: 1,
+    count: names.length,
+    items: names.map((market_hash_name) => ({ market_hash_name, price_cents: 1, updated_at: 1 })),
+  };
+}
+
+function apiFetch({ games, catalogs = {}, catalogTargets = {}, catalogSearches = {}, prices = {} }) {
   return async (url) => {
     const parsed = new URL(url);
     if (parsed.origin !== API) throw new Error(`unexpected origin ${parsed.origin}`);
@@ -35,32 +45,29 @@ function apiFetch({ games, catalogs = {}, sitemaps = {}, prices = {} }) {
       const appid = Number(parsed.searchParams.get('appid'));
       if (!(appid in catalogs)) throw new Error(`unexpected catalog request for ${appid}`);
       const offset = Number(parsed.searchParams.get('offset'));
-      const items = catalogs[appid];
+      const limit = Number(parsed.searchParams.get('limit'));
+      const q = parsed.searchParams.get('q');
+      const source = q === null
+        ? catalogs[appid]
+        : (catalogSearches[appid] ?? catalogs[appid]).filter((item) =>
+            item.market_hash_name.toLowerCase().includes(q.toLowerCase())
+            || String(item.name ?? '').toLowerCase().includes(q.toLowerCase()));
       return json({
         appid,
-        items: items.slice(offset, offset + 100),
-        limit: 100,
+        items: source.slice(offset, offset + limit),
+        limit,
         offset,
-        total: items.length,
-      });
-    }
-    if (parsed.pathname === '/api/public/sitemap/catalog') {
-      const appid = Number(parsed.searchParams.get('appid'));
-      if (!(appid in sitemaps)) throw new Error(`unexpected sitemap request for ${appid}`);
-      const offset = Number(parsed.searchParams.get('offset'));
-      const names = sitemaps[appid];
-      return json({
-        appid,
-        items: names.slice(offset, offset + 10_000).map((market_hash_name) => ({ market_hash_name })),
-        limit: 10_000,
-        offset,
-        total: names.length,
+        total: source.length,
       });
     }
     if (parsed.pathname.startsWith('/api/public/prices/')) {
       const appid = Number(parsed.pathname.split('/').pop());
-      if (!(appid in prices)) throw new Error(`unexpected prices request for ${appid}`);
-      return json(prices[appid]);
+      if (appid in prices) return json(prices[appid]);
+      if (appid in catalogTargets) return json(pricePayload(appid, catalogTargets[appid]));
+      if (appid in catalogs) {
+        return json(pricePayload(appid, catalogs[appid].map((item) => item.market_hash_name)));
+      }
+      throw new Error(`unexpected prices request for ${appid}`);
     }
     throw new Error(`unexpected request ${parsed.pathname}`);
   };
@@ -154,7 +161,6 @@ test('catalog local run writes sorted price-free gzip JSONL and a valid manifest
           { appid: 570, market_hash_name: 'A', name: 'A', price_cents: 1 },
         ],
       },
-      sitemaps: { 570: ['A', 'B'] },
     });
     await run({
       dataset: 'catalog',
@@ -241,38 +247,48 @@ test('prices local run derives the snapshot id and validates source fields', asy
   }
 });
 
-test('sitemap mismatch fails the catalog run and writes nothing', async () => {
-  const fs = recordingFs();
-  const fetchImpl = apiFetch({
-    games: [{ appid: 570, items: 2, updated_at: 5 }],
-    catalogs: {
-      570: [
-        { appid: 570, market_hash_name: 'A', name: 'A' },
-        { appid: 570, market_hash_name: 'B', name: 'B' },
-      ],
-    },
-    sitemaps: { 570: ['A', 'C'] },
-  });
-  await assert.rejects(
-    run({
+test('catalog run reconciles crawl drift with the atomic price name set', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tastyrock-refresh-'));
+  try {
+    const fetchImpl = apiFetch({
+      games: [{ appid: 570, items: 3, updated_at: 5 }],
+      catalogs: {
+        570: [
+          { appid: 570, market_hash_name: 'A', name: 'A' },
+          { appid: 570, market_hash_name: 'B', name: 'B' },
+          { appid: 570, market_hash_name: 'EXTRA', name: 'Extra' },
+        ],
+      },
+      catalogTargets: { 570: ['A', 'C'] },
+      catalogSearches: {
+        570: [{ appid: 570, market_hash_name: 'C', name: 'C', price_cents: 9, volume: 2 }],
+      },
+    });
+    await run({
       dataset: 'catalog',
-      env: baseEnv(),
+      env: baseEnv({ TASTYROCK_OUT_DIR: dir }),
       fetchImpl,
       sleep: async () => {},
       now: () => FIXED,
       log: () => {},
-      fs,
-    }),
-    /missing from catalog|not in sitemap/,
-  );
-  assert.deepEqual(fs.writes, []);
+    });
+
+    const manifest = JSON.parse(await readFile(join(dir, 'catalog', 'manifest.json'), 'utf8'));
+    assert.equal(manifest.games['570'].count, 2);
+    const bytes = await readFile(join(dir, 'catalog', manifest.games['570'].file));
+    const lines = gunzipSync(bytes).toString('utf8').trim().split('\n').map(JSON.parse);
+    assert.deepEqual(lines.map((item) => item.market_hash_name), ['A', 'C']);
+    assert.equal(lines.find((item) => item.market_hash_name === 'C').volume, 2);
+    assert.ok(lines.every((item) => !Object.keys(item).some((key) => /price/i.test(key))));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('publish run uses the injected github client and never writes local files', async () => {
   const fetchImpl = apiFetch({
     games: [{ appid: 570, items: 1, updated_at: 5 }],
     catalogs: { 570: [{ appid: 570, market_hash_name: 'A', name: 'A' }] },
-    sitemaps: { 570: ['A'] },
   });
   const github = fakeGithub();
   const fs = {
@@ -316,7 +332,6 @@ test('missing previously published game throws unless ALLOW_GAME_REMOVAL=1', asy
   const fetchImpl = apiFetch({
     games: [{ appid: 570, items: 1, updated_at: 5 }],
     catalogs: { 570: [{ appid: 570, market_hash_name: 'A', name: 'A' }] },
-    sitemaps: { 570: ['A'] },
   });
   const github = fakeGithub({ previous });
   const common = {
@@ -360,7 +375,6 @@ test('previous manifest read failure and schema-invalid previous manifest abort 
   const fetchImpl = apiFetch({
     games: [{ appid: 570, items: 1, updated_at: 5 }],
     catalogs: { 570: [{ appid: 570, market_hash_name: 'A', name: 'A' }] },
-    sitemaps: { 570: ['A'] },
   });
   const common = {
     dataset: 'catalog',
@@ -394,7 +408,6 @@ test('zero-item games fail unless ALLOW_EMPTY_GAMES=1, including on publish', as
   const fetchImpl = apiFetch({
     games: [{ appid: 730, items: 0, updated_at: 5 }],
     catalogs: { 730: [] },
-    sitemaps: { 730: [] },
   });
   const rejectingFs = recordingFs();
   await assert.rejects(
@@ -461,7 +474,6 @@ test('previous empty game is accepted structurally but current empty game still 
       570: [{ appid: 570, market_hash_name: 'A', name: 'A' }],
       730: [],
     },
-    sitemaps: { 570: ['A'], 730: [] },
   });
   const env = baseEnv({
     GITHUB_REPOSITORY: 'lounya/tastyrock-mirror',
@@ -538,7 +550,6 @@ test('TASTYROCK_GAMES limits the local run and rejects unknown appids', async ()
   const fetchImpl = apiFetch({
     games: [{ appid: 570, items: 1, updated_at: 5 }],
     catalogs: { 570: [{ appid: 570, market_hash_name: 'A', name: 'A' }] },
-    sitemaps: { 570: ['A'] },
   });
   const fs = recordingFs();
   const result = await run({
