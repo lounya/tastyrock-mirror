@@ -3,13 +3,17 @@ import assert from 'node:assert/strict';
 import {
   PAGE_LIMIT,
   PAGE_OVERLAP,
+  MAX_CATALOG_RESULTS,
   isSafeAppid,
   sanitizeItem,
   fetchGamesList,
   fetchGameCatalog,
+  fetchCatalogByQueries,
+  planCatalogQueries,
   fetchCatalogItemByName,
   fetchCatalogForGame,
   CatalogItemNotFoundError,
+  CatalogWindowExceededError,
   fetchGamePrices,
 } from '../scripts/lib/api.mjs';
 
@@ -215,6 +219,187 @@ test('fetchGameCatalog rejects duplicates within a page, wrong appids, gaps, and
       testCase.name,
     );
   }
+});
+
+test('fetchGameCatalog rejects catalogs larger than the live pagination window', async () => {
+  const client = makeClient(() => ({
+    appid: 753,
+    items: [{ appid: 753, market_hash_name: 'A' }],
+    limit: PAGE_LIMIT,
+    offset: 0,
+    total: MAX_CATALOG_RESULTS + 1,
+  }));
+  await assert.rejects(
+    fetchGameCatalog(client, 753, { baseUrl: BASE }),
+    (error) => error instanceof CatalogWindowExceededError && /window/i.test(error.message),
+  );
+  assert.equal(client.calls.length, 1);
+});
+
+test('planCatalogQueries covers every name and keeps each query bounded', () => {
+  const names = Array.from({ length: 20_001 }, (_, index) =>
+    `A${String(index).padStart(5, '0')}`);
+  const queries = planCatalogQueries(names);
+  assert.ok(queries.length > 1);
+  assert.equal(new Set(queries).size, queries.length);
+  for (const query of queries) {
+    assert.ok(query.length > 0 && query.length <= 100);
+    const matches = names.filter((name) => name.toLowerCase().includes(query)).length;
+    assert.ok(matches <= 20_000, `${query} matched ${matches}`);
+  }
+  const lowerNames = names.map((name) => name.toLowerCase());
+  for (const name of lowerNames) {
+    assert.ok(queries.some((query) => name.startsWith(query)), name);
+  }
+});
+
+test('planCatalogQueries validates input and handles empty input', () => {
+  assert.deepEqual(planCatalogQueries([]), []);
+  assert.throws(() => planCatalogQueries('names'), /array/i);
+  assert.throws(() => planCatalogQueries(['']), /non-empty/i);
+  assert.throws(() => planCatalogQueries([1]), /non-empty/i);
+  assert.deepEqual(
+    planCatalogQueries(['Alpha', 'Alpine', 'Beta']),
+    ['a', 'b'],
+  );
+  assert.deepEqual(planCatalogQueries(['a', 'ab', 'b']), ['a', 'b']);
+});
+
+test('fetchCatalogByQueries pages each query, dedupes overlap, and strips price fields', async () => {
+  const all = Array.from({ length: 105 }, (_, index) => ({
+    appid: 570,
+    market_hash_name: `A${String(index).padStart(3, '0')}`,
+    name: `A${String(index).padStart(3, '0')}`,
+    price_cents: index + 1,
+    seller_price_cents_min: 999,
+  }));
+  const client = makeClient((url) => {
+    assert.equal(url.pathname, '/api/public/catalog');
+    assert.equal(url.searchParams.get('appid'), '570');
+    assert.equal(url.searchParams.get('sort'), 'name');
+    assert.equal(url.searchParams.get('limit'), String(PAGE_LIMIT));
+    const q = url.searchParams.get('q');
+    const offset = Number(url.searchParams.get('offset'));
+    const items = all.filter((item) => item.market_hash_name.toLowerCase().includes(q));
+    return {
+      appid: 570,
+      items: items.slice(offset, offset + PAGE_LIMIT),
+      limit: PAGE_LIMIT,
+      offset,
+      q,
+      total: items.length,
+    };
+  });
+
+  const result = await fetchCatalogByQueries(client, 570, ['a', 'a000'], { baseUrl: BASE });
+  assert.equal(result.length, 105);
+  assert.deepEqual(
+    result.map((item) => item.market_hash_name),
+    all.map((item) => item.market_hash_name),
+  );
+  assert.ok(result.every((item) => !Object.keys(item).some((key) => /price/i.test(key))));
+  assert.deepEqual(
+    client.calls.map((call) => [
+      call.url.searchParams.get('q'),
+      call.url.searchParams.get('offset'),
+    ]),
+    [['a', '0'], ['a', String(PAGE_LIMIT - PAGE_OVERLAP)], ['a000', '0']],
+  );
+});
+
+test('fetchCatalogByQueries rejects incomplete pages and queries over the window', async () => {
+  const empty = makeClient(() => ({
+    appid: 570,
+    items: [],
+    limit: PAGE_LIMIT,
+    offset: 0,
+    total: 100,
+  }));
+  await assert.rejects(
+    fetchCatalogByQueries(empty, 570, ['missing'], { baseUrl: BASE }),
+    /incomplete catalog query/i,
+  );
+
+  const tooLarge = makeClient(() => ({
+    appid: 570,
+    items: [{ appid: 570, market_hash_name: 'A' }],
+    limit: PAGE_LIMIT,
+    offset: 0,
+    total: MAX_CATALOG_RESULTS + 1,
+  }));
+  await assert.rejects(
+    fetchCatalogByQueries(tooLarge, 570, ['a'], { baseUrl: BASE }),
+    (error) => error instanceof CatalogWindowExceededError,
+  );
+
+  const noCalls = makeClient(() => {
+    throw new Error('should not fetch');
+  });
+  assert.deepEqual(await fetchCatalogByQueries(noCalls, 570, [], { baseUrl: BASE }), []);
+});
+
+test('fetchCatalogForGame plans q queries when the direct catalog exceeds the window', async () => {
+  const catalogItems = [
+    { appid: 570, market_hash_name: 'Alpha', name: 'Alpha', price_cents: 1, volume: 4 },
+    { appid: 570, market_hash_name: 'Beta', name: 'Beta', price_cents: 2 },
+    { appid: 570, market_hash_name: 'Extra', name: 'Extra', price_cents: 3 },
+  ];
+  let priceCalls = 0;
+  const client = makeClient((url, options) => {
+    if (url.pathname === '/api/public/catalog') {
+      const q = url.searchParams.get('q');
+      if (q === null) {
+        return { appid: 570, items: [], limit: PAGE_LIMIT, offset: 0, total: 50_001 };
+      }
+      const offset = Number(url.searchParams.get('offset'));
+      const limit = Number(url.searchParams.get('limit'));
+      const items = catalogItems.filter((item) =>
+        item.market_hash_name.toLowerCase().includes(q));
+      return {
+        appid: 570,
+        items: items.slice(offset, offset + limit),
+        limit,
+        offset,
+        q,
+        total: items.length,
+      };
+    }
+    if (url.pathname === '/api/public/prices/570') {
+      priceCalls += 1;
+      assert.deepEqual(options, { kind: 'price' });
+      const names = ['Alpha', 'Beta'];
+      return {
+        appid: 570,
+        currency: 'USD',
+        generated_at: 1,
+        count: names.length,
+        items: names.map((market_hash_name) => ({ market_hash_name, updated_at: 1 })),
+      };
+    }
+    throw new Error(`unexpected request ${url.pathname}`);
+  });
+
+  const items = await fetchCatalogForGame(client, 570, {
+    baseUrl: BASE,
+    now: () => 1_700_000_000_000,
+  });
+  assert.deepEqual(items.map((item) => item.market_hash_name), ['Alpha', 'Beta']);
+  assert.equal(items.find((item) => item.market_hash_name === 'Alpha').volume, 4);
+  assert.ok(items.every((item) => !Object.keys(item).some((key) => /price/i.test(key))));
+  assert.equal(priceCalls, 2);
+  assert.deepEqual(
+    client.calls.map((call) => [
+      call.url.pathname,
+      call.url.searchParams.get('q'),
+    ]),
+    [
+      ['/api/public/catalog', null],
+      ['/api/public/prices/570', null],
+      ['/api/public/catalog', 'a'],
+      ['/api/public/catalog', 'b'],
+      ['/api/public/prices/570', null],
+    ],
+  );
 });
 
 test('fetchGameCatalog tolerates live total drift with overlapping pages', async () => {
