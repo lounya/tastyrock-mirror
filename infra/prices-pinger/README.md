@@ -34,7 +34,7 @@ npx wrangler tail
 
 ## Local checks
 
-Worker tests run locally only: CI workflows sparse-checkout `scripts`, `test`, `package.json`, and `.github`, so they run the 99 root tests and skip `infra/prices-pinger/test`.
+Worker tests are dependency-free and run through root `npm test`. Locally that discovers all 107 tests (99 root + 8 Worker). In CI, `catalog.yml` checks out the full repository and runs all 107 tests, while `prices.yml` sparse-checkouts `scripts`, `test`, `package.json`, and `.github` and runs the 99 root tests.
 
 ```sh
 npm test
