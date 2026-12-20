@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "dataset": "catalog",
+  "source": "TastyRock",
+  "source_url": "https://tastyrock.com/projects/marketplace/api",
+  "attribution": {
+    "text": "Data by TastyRock",
+    "url": "https://tastyrock.com/projects/marketplace/api"
+  },
+  "disclaimer": "Unofficial mirror, not affiliated with TastyRock or Valve.",
+  "snapshot_id": "20261220T092759Z-50607582259",
+  "fetched_at": "2026-12-20T13:53:20.315Z",
+  "games": {
+    "440": {
+      "appid": 440,
+      "count": 58296,
+      "source_items": 58284,
+      "source_updated_at": 1797758877,
+      "file": "catalog-20261220T092759Z-50607582259-440.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/catalog/catalog-20261220T092759Z-50607582259-440.jsonl.gz",
+      "sha256": "0df33e987a09bfeba2b01f7af05c1c74d85263facce5af4d4146cacc3c89b827",
+      "compressed_bytes": 4339649,
+      "uncompressed_bytes": 23874805
+    },
+    "570": {
+      "appid": 570,
+      "count": 36286,
+      "source_items": 36283,
+      "source_updated_at": 1797746288,
+      "file": "catalog-20261220T092759Z-50607582259-570.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/catalog/catalog-20261220T092759Z-50607582259-570.jsonl.gz",
+      "sha256": "909c72205b60823946919fb36cd75ae53ce52fcfb2bd7194b30903e7ccaad317",
+      "compressed_bytes": 3768527,
+      "uncompressed_bytes": 14257004
+    },
+    "730": {
+      "appid": 730,
+      "count": 37837,
+      "source_items": 37833,
+      "source_updated_at": 1797747241,
+      "file": "catalog-20261220T092759Z-50607582259-730.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/catalog/catalog-20261220T092759Z-50607582259-730.jsonl.gz",
+      "sha256": "893b6e6b3eeaa16007fef315f6fd71bee3d42dafc8968e674fac05aaa1999d82",
+      "compressed_bytes": 2425224,
+      "uncompressed_bytes": 15490478
+    },
+    "753": {
+      "appid": 753,
+      "count": 307597,
+      "source_items": 307413,
+      "source_updated_at": 1797758874,
+      "file": "catalog-20261220T092759Z-50607582259-753.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/catalog/catalog-20261220T092759Z-50607582259-753.jsonl.gz",
+      "sha256": "b5f22b0b8d81560e5625713ed77e5e9b2b6a045a1a3e432a3240b1715a8c589c",
+      "compressed_bytes": 27026012,
+      "uncompressed_bytes": 126068940
+    },
+    "250820": {
+      "appid": 250820,
+      "count": 160,
+      "source_items": 160,
+      "source_updated_at": 1797742091,
+      "file": "catalog-20261220T092759Z-50607582259-250820.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/catalog/catalog-20261220T092759Z-50607582259-250820.jsonl.gz",
+      "sha256": "0820276ca781408d076eff047cd4a0702db41d7cabf02815d59dda87595dded6",
+      "compressed_bytes": 6039,
+      "uncompressed_bytes": 42750
+    },
+    "252490": {
+      "appid": 252490,
+      "count": 5681,
+      "source_items": 5681,
+      "source_updated_at": 1797742447,
+      "file": "catalog-20261220T092759Z-50607582259-252490.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/catalog/catalog-20261220T092759Z-50607582259-252490.jsonl.gz",
+      "sha256": "4a1f10b2bedf4aafb0d3943234eca852dc1c7008089d12f7e42a74651c983738",
+      "compressed_bytes": 200486,
+      "uncompressed_bytes": 1587181
+    },
+    "322330": {
+      "appid": 322330,
+      "count": 439,
+      "source_items": 439,
+      "source_updated_at": 1797640138,
+      "file": "catalog-20261220T092759Z-50607582259-322330.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/catalog/catalog-20261220T092759Z-50607582259-322330.jsonl.gz",
+      "sha256": "f5fbf94bbedf1a2c8608f31b5a300b4b632c1615af47ddde9f2b082cf242be50",
+      "compressed_bytes": 27420,
+      "uncompressed_bytes": 129037
+    },
+    "706990": {
+      "appid": 706990,
+      "count": 185,
+      "source_items": 185,
+      "source_updated_at": 1797742460,
+      "file": "catalog-20261220T092759Z-50607582259-706990.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/catalog/catalog-20261220T092759Z-50607582259-706990.jsonl.gz",
+      "sha256": "122356f269a51ccbae9fa37a5b4ab1d3a67b97cf984e432e2189003980d327d8",
+      "compressed_bytes": 5289,
+      "uncompressed_bytes": 38642
+    },
+    "1070330": {
+      "appid": 1070330,
+      "count": 8,
+      "source_items": 8,
+      "source_updated_at": 1797742097,
+      "file": "catalog-20261220T092759Z-50607582259-1070330.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/catalog/catalog-20261220T092759Z-50607582259-1070330.jsonl.gz",
+      "sha256": "7c90005172639b25fb0b21acf78669dcf184f68b2bd7c8d1322abed70eb9d0c7",
+      "compressed_bytes": 533,
+      "uncompressed_bytes": 1733
+    }
+  }
+}
