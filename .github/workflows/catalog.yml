@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: tastyrock-mirror
+  group: tastyrock-catalog
   cancel-in-progress: false
 
 jobs:

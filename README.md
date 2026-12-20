@@ -75,9 +75,8 @@ Manifest fields:
 
 - GitHub Actions on `ubuntu-latest`, no secrets beyond `GITHUB_TOKEN`.
 - Catalog: weekly on Sunday at 03:17 UTC. Prices: every 10 minutes. Both support manual dispatch.
-- The catalog job keeps ~10% page overlap over the ~110-minute sweep and uses the whole-game price limiter for one name-check download per game.
-- A shared `tastyrock-mirror` concurrency group keeps catalog and price jobs from overlapping. Scheduled runs are best-effort and may be delayed; trust the manifest `fetched_at` rather than the schedule.
-- A manual catalog dispatch queued behind a prices run can be coalesced with later scheduled runs; dispatch it again if it does not start.
+- The catalog job keeps ~10% page overlap over the ~4-hour sweep and caps whole-game price checks at one per rolling minute (one name-check per game, plus planning snapshots for planned-query games).
+- Catalog and prices use separate concurrency groups (`tastyrock-catalog`, `tastyrock-prices`) so a weekly catalog refresh does not block price updates. Each group still coalesces duplicate pending runs within its dataset. Scheduled runs are best-effort and may be delayed; trust the manifest `fetched_at` rather than the schedule.
 - GitHub disables scheduled workflows after 60 days without repository activity. Weekly catalog runs normally prevent that; if schedules stop, re-enable them in the Actions tab or run manually.
 - Each release keeps the current and previous snapshots. Older assets are deleted after the new manifest pointer is live.
 - Catalog and price snapshots refresh on different schedules, so `volume`, `sellers`, and `updated_at` may differ between the two datasets.
@@ -99,7 +98,7 @@ Environment overrides:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TASTYROCK_BASE_URL` | `https://tastyrock.com` | API base URL |
-| `TASTYROCK_RATE_PER_MIN` | `45` | General requests per rolling minute (1-50); whole-game price downloads are capped separately at 9 per rolling minute with 7 s minimum spacing |
+| `TASTYROCK_RATE_PER_MIN` | `45` | General requests per rolling minute (1-50); prices runs are capped at `min(TASTYROCK_RATE_PER_MIN, 10)` general requests/min, and whole-game price downloads are capped at 1 per rolling minute for catalog and 9 per rolling minute with 7 s minimum spacing for prices |
 | `TASTYROCK_OUT_DIR` | `out` | Local output directory |
 | `SNAPSHOT_ID` | generated | Override snapshot ID for local testing |
 | `ALLOW_GAME_REMOVAL` | unset | Set to `1` to publish when a previously published game disappears from discovery |
