@@ -77,6 +77,7 @@ Manifest fields:
 - Catalog: weekly on Sunday at 03:17 UTC. Prices: every 10 minutes. Both support manual dispatch.
 - The catalog job keeps ~10% page overlap over the ~4-hour sweep and caps whole-game price checks at one per rolling minute (one name-check per game, plus planning snapshots for planned-query games).
 - Catalog and prices use separate concurrency groups (`tastyrock-catalog`, `tastyrock-prices`) so a weekly catalog refresh does not block price updates. Each group still coalesces duplicate pending runs within its dataset. Scheduled runs are best-effort and may be delayed; trust the manifest `fetched_at` rather than the schedule.
+- Optional external pinger: `infra/prices-pinger` is a Cloudflare Worker Cron Trigger that calls `workflow_dispatch` for prices every 10 minutes; see its README for secret setup, deploy, and rotation.
 - GitHub disables scheduled workflows after 60 days without repository activity. Weekly catalog runs normally prevent that; if schedules stop, re-enable them in the Actions tab or run manually.
 - Each release keeps the current and previous snapshots. Older assets are deleted after the new manifest pointer is live.
 - Catalog and price snapshots refresh on different schedules, so `volume`, `sellers`, and `updated_at` may differ between the two datasets.
