@@ -70,6 +70,8 @@ Cloudflare does not let you deploy a brand-new Worker with a required secret tha
    npx cf deploy
    ```
 
+Cloudflare requires the account to have a `workers.dev` subdomain before it accepts cron triggers, even when this Worker has `workersDev: false`. If `cf deploy` fails with code `10063`, open Cloudflare Dashboard -> Workers & Pages once to create the account subdomain (this account uses `lounya-tastyrock`), then rerun `npx cf deploy`. The Worker itself remains non-public because `workersDev` and `previewUrls` are false.
+
 After the Worker and secret exist, routine deploys need only:
 
 ```sh
