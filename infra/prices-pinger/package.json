@@ -1,0 +1,16 @@
+{
+  "name": "tastyrock-prices-pinger",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cloudflare Worker Cron Trigger that dispatches the TastyRock prices workflow",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
+  }
+}
