@@ -4,7 +4,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { run } from '../scripts/refresh.mjs';
+import { resolveLimiterConfig, run } from '../scripts/refresh.mjs';
 import {
   buildAsset,
   buildCatalogManifest,
@@ -146,6 +146,16 @@ function recordingFs() {
     },
     async writeFile(...args) {
       writes.push(['writeFile', ...args]);
+    },
+  };
+}
+
+function advancingClock(start = FIXED) {
+  let t = start;
+  return {
+    now: () => t,
+    sleep: async (ms) => {
+      t += ms;
     },
   };
 }
@@ -464,6 +474,7 @@ test('zero-item games fail unless ALLOW_EMPTY_GAMES=1, including on publish', as
 });
 
 test('previous empty game is accepted structurally but current empty game still needs the flag', async () => {
+  const clock = advancingClock();
   const previous = previousCatalogManifest([570, 730], { emptyAppids: [730] });
   const fetchImpl = apiFetch({
     games: [
@@ -485,8 +496,8 @@ test('previous empty game is accepted structurally but current empty game still 
       dataset: 'catalog',
       env,
       fetchImpl,
-      sleep: async () => {},
-      now: () => FIXED,
+      sleep: clock.sleep,
+      now: clock.now,
       log: () => {},
       publish: true,
       github,
@@ -504,8 +515,8 @@ test('previous empty game is accepted structurally but current empty game still 
     dataset: 'catalog',
     env: { ...env, ALLOW_EMPTY_GAMES: '1' },
     fetchImpl,
-    sleep: async () => {},
-    now: () => FIXED,
+    sleep: clock.sleep,
+    now: clock.now,
     log: () => {},
     publish: true,
     github: allowing,
@@ -575,6 +586,117 @@ test('TASTYROCK_GAMES limits the local run and rejects unknown appids', async ()
     }),
     /999/,
   );
+});
+
+test('resolveLimiterConfig caps combined catalog and prices traffic under upstream limits', () => {
+  assert.deepEqual(
+    resolveLimiterConfig('catalog', {
+      ratePerMin: 50,
+      pricesPerMin: 9,
+      pricesSpacingMs: 7000,
+    }),
+    {
+      generalPerMin: 50,
+      price: { limit: 1, windowMs: 60_000, minIntervalMs: 0 },
+    },
+  );
+  assert.deepEqual(
+    resolveLimiterConfig('prices', {
+      ratePerMin: 50,
+      pricesPerMin: 9,
+      pricesSpacingMs: 7000,
+    }),
+    {
+      generalPerMin: 10,
+      price: { limit: 9, windowMs: 60_000, minIntervalMs: 7000 },
+    },
+  );
+  assert.equal(
+    resolveLimiterConfig('prices', {
+      ratePerMin: 4,
+      pricesPerMin: 9,
+      pricesSpacingMs: 7000,
+    }).generalPerMin,
+    4,
+  );
+});
+
+test('catalog run spaces whole-game price requests at least 60 seconds apart', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tastyrock-refresh-'));
+  try {
+    const clock = advancingClock();
+    const priceStarts = [];
+    const baseFetch = apiFetch({
+      games: [
+        { appid: 570, items: 1, updated_at: 5 },
+        { appid: 730, items: 1, updated_at: 6 },
+      ],
+      catalogs: {
+        570: [{ appid: 570, market_hash_name: 'A', name: 'A' }],
+        730: [{ appid: 730, market_hash_name: 'B', name: 'B' }],
+      },
+    });
+    const fetchImpl = async (url, options) => {
+      if (new URL(url).pathname.startsWith('/api/public/prices/')) {
+        priceStarts.push(clock.now());
+      }
+      return baseFetch(url, options);
+    };
+    await run({
+      dataset: 'catalog',
+      env: baseEnv({ TASTYROCK_OUT_DIR: dir }),
+      fetchImpl,
+      sleep: clock.sleep,
+      now: clock.now,
+      log: () => {},
+    });
+    assert.equal(priceStarts.length, 2);
+    assert.ok(
+      priceStarts[1] - priceStarts[0] >= 60_000,
+      `catalog price request gap was ${priceStarts[1] - priceStarts[0]}ms`,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('prices run keeps whole-game price downloads at least 7 seconds apart', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'tastyrock-refresh-'));
+  try {
+    const clock = advancingClock();
+    const priceStarts = [];
+    const baseFetch = apiFetch({
+      games: [
+        { appid: 570, items: 1, updated_at: 5 },
+        { appid: 730, items: 1, updated_at: 6 },
+      ],
+      prices: {
+        570: pricePayload(570, ['A']),
+        730: pricePayload(730, ['B']),
+      },
+    });
+    const fetchImpl = async (url, options) => {
+      if (new URL(url).pathname.startsWith('/api/public/prices/')) {
+        priceStarts.push(clock.now());
+      }
+      return baseFetch(url, options);
+    };
+    await run({
+      dataset: 'prices',
+      env: baseEnv({ TASTYROCK_OUT_DIR: dir }),
+      fetchImpl,
+      sleep: clock.sleep,
+      now: clock.now,
+      log: () => {},
+    });
+    assert.equal(priceStarts.length, 2);
+    assert.ok(
+      priceStarts[1] - priceStarts[0] >= 7000,
+      `prices request gap was ${priceStarts[1] - priceStarts[0]}ms`,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('unknown dataset is rejected', async () => {

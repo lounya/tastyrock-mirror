@@ -24,6 +24,23 @@ import {
 import { createGitHubClient } from './lib/github.mjs';
 import { publishSnapshot } from './lib/publish.mjs';
 
+export function resolveLimiterConfig(dataset, config) {
+  if (dataset === 'catalog') {
+    return {
+      generalPerMin: config.ratePerMin,
+      price: { limit: 1, windowMs: 60_000, minIntervalMs: 0 },
+    };
+  }
+  return {
+    generalPerMin: Math.min(config.ratePerMin, 10),
+    price: {
+      limit: config.pricesPerMin,
+      windowMs: 60_000,
+      minIntervalMs: config.pricesSpacingMs,
+    },
+  };
+}
+
 const defaultFs = { mkdir, writeFile };
 const realSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -60,16 +77,15 @@ export async function run({
     }
   }
 
+  const limits = resolveLimiterConfig(dataset, config);
   const generalLimiter = createRollingLimiter({
-    limit: config.ratePerMin,
+    limit: limits.generalPerMin,
     windowMs: 60_000,
     now,
     sleep,
   });
   const priceLimiter = createPriceLimiter({
-    limit: config.pricesPerMin,
-    windowMs: 60_000,
-    minIntervalMs: config.pricesSpacingMs,
+    ...limits.price,
     now,
     sleep,
   });
