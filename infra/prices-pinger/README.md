@@ -90,7 +90,7 @@ npx cf deploy
 
 ## Local checks
 
-Worker tests are dependency-free and run through root `npm test`. Locally that discovers all 107 tests (99 root + 8 Worker). In CI, `catalog.yml` checks out the full repository and runs all 107 tests, while `prices.yml` sparse-checkouts `scripts`, `test`, `package.json`, and `.github` and runs the 99 root tests.
+Worker tests are dependency-free and run through root `npm test`. Locally that discovers all 107 tests (99 root + 8 Worker). Both CI workflows run all 107 tests: `catalog.yml` checks out the full repository, and `prices.yml` sparse-checks out the paths needed for the mirror plus `infra/prices-pinger`.
 
 ```sh
 npm test
