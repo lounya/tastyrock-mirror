@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "dataset": "prices",
+  "source": "TastyRock",
+  "source_url": "https://tastyrock.com/projects/marketplace/api",
+  "attribution": {
+    "text": "Data by TastyRock",
+    "url": "https://tastyrock.com/projects/marketplace/api"
+  },
+  "disclaimer": "Unofficial mirror, not affiliated with TastyRock or Valve.",
+  "snapshot_id": "20270102T152011Z-53316612732",
+  "fetched_at": "2027-01-02T15:21:35.663Z",
+  "games": {
+    "440": {
+      "appid": 440,
+      "count": 60193,
+      "fetched_at": "2027-01-02T15:20:18.887Z",
+      "source_fields": {
+        "appid": 440,
+        "currency": "USD",
+        "generated_at": 1798903070,
+        "count": 60193
+      },
+      "file": "prices-20270102T152011Z-53316612732-440.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-440.jsonl.gz",
+      "sha256": "1e6fcfc31a62c7d48b8974e87a15774115edc2fd9927a6bc582507baa06864ba",
+      "compressed_bytes": 716090,
+      "uncompressed_bytes": 7486848
+    },
+    "570": {
+      "appid": 570,
+      "count": 36454,
+      "fetched_at": "2027-01-02T15:20:32.868Z",
+      "source_fields": {
+        "appid": 570,
+        "currency": "USD",
+        "generated_at": 1798903072,
+        "count": 36454
+      },
+      "file": "prices-20270102T152011Z-53316612732-570.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-570.jsonl.gz",
+      "sha256": "bd80b132b48fd882ed9eb7fb41d6eb7b575c5dff828ab0d7e5b28bf6999542b9",
+      "compressed_bytes": 568568,
+      "uncompressed_bytes": 3988842
+    },
+    "730": {
+      "appid": 730,
+      "count": 38126,
+      "fetched_at": "2027-01-02T15:20:25.853Z",
+      "source_fields": {
+        "appid": 730,
+        "currency": "USD",
+        "generated_at": 1798903075,
+        "count": 38126
+      },
+      "file": "prices-20270102T152011Z-53316612732-730.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-730.jsonl.gz",
+      "sha256": "a7dbf26d65232fd8d0cf5fdc8115aed2e2a66640ad5280e345808a995a010a3f",
+      "compressed_bytes": 472523,
+      "uncompressed_bytes": 4343573
+    },
+    "753": {
+      "appid": 753,
+      "count": 325209,
+      "fetched_at": "2027-01-02T15:20:12.464Z",
+      "source_fields": {
+        "appid": 753,
+        "currency": "USD",
+        "generated_at": 1798903078,
+        "count": 325209
+      },
+      "file": "prices-20270102T152011Z-53316612732-753.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-753.jsonl.gz",
+      "sha256": "2ec833567cc2935101c7e10b801675881811168b32bfa675aacdda0fb5bd54d0",
+      "compressed_bytes": 4799048,
+      "uncompressed_bytes": 29503800
+    },
+    "218620": {
+      "appid": 218620,
+      "count": 3457,
+      "fetched_at": "2027-01-02T15:20:46.663Z",
+      "source_fields": {
+        "appid": 218620,
+        "currency": "USD",
+        "generated_at": 1798903080,
+        "count": 3457
+      },
+      "file": "prices-20270102T152011Z-53316612732-218620.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-218620.jsonl.gz",
+      "sha256": "aaf169ef9728768a63232ddc28f35f360b3e65483975aae964985b738ac884e4",
+      "compressed_bytes": 35716,
+      "uncompressed_bytes": 442871
+    },
+    "244850": {
+      "appid": 244850,
+      "count": 240,
+      "fetched_at": "2027-01-02T15:21:07.663Z",
+      "source_fields": {
+        "appid": 244850,
+        "currency": "USD",
+        "generated_at": 1798903082,
+        "count": 240
+      },
+      "file": "prices-20270102T152011Z-53316612732-244850.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-244850.jsonl.gz",
+      "sha256": "d60fa5ce929a095e856be188b9d0bed6ada3957f1d18d3aa7e1c5cf83e369ff7",
+      "compressed_bytes": 2004,
+      "uncompressed_bytes": 22065
+    },
+    "250820": {
+      "appid": 250820,
+      "count": 160,
+      "fetched_at": "2027-01-02T15:21:21.638Z",
+      "source_fields": {
+        "appid": 250820,
+        "currency": "USD",
+        "generated_at": 1798903084,
+        "count": 160
+      },
+      "file": "prices-20270102T152011Z-53316612732-250820.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-250820.jsonl.gz",
+      "sha256": "29b980754c5988a8728d5c19da67728332faf05808834ec1c2a036cef55993df",
+      "compressed_bytes": 2103,
+      "uncompressed_bytes": 14801
+    },
+    "252490": {
+      "appid": 252490,
+      "count": 5726,
+      "fetched_at": "2027-01-02T15:20:39.665Z",
+      "source_fields": {
+        "appid": 252490,
+        "currency": "USD",
+        "generated_at": 1798903086,
+        "count": 5726
+      },
+      "file": "prices-20270102T152011Z-53316612732-252490.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-252490.jsonl.gz",
+      "sha256": "f08822f84e1dc2c69c875c51bd789fca1508a9a7079fe1e3a6fe670e72a60c51",
+      "compressed_bytes": 71572,
+      "uncompressed_bytes": 542293
+    },
+    "322330": {
+      "appid": 322330,
+      "count": 439,
+      "fetched_at": "2027-01-02T15:21:00.643Z",
+      "source_fields": {
+        "appid": 322330,
+        "currency": "USD",
+        "generated_at": 1798903088,
+        "count": 439
+      },
+      "file": "prices-20270102T152011Z-53316612732-322330.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-322330.jsonl.gz",
+      "sha256": "ff1a026b3b7017f77c153690e4662c8ce5fe0a72bd6100995983406da47d489f",
+      "compressed_bytes": 5516,
+      "uncompressed_bytes": 41256
+    },
+    "431240": {
+      "appid": 431240,
+      "count": 150,
+      "fetched_at": "2027-01-02T15:21:28.668Z",
+      "source_fields": {
+        "appid": 431240,
+        "currency": "USD",
+        "generated_at": 1798903090,
+        "count": 150
+      },
+      "file": "prices-20270102T152011Z-53316612732-431240.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-431240.jsonl.gz",
+      "sha256": "f17c6569d94c01290df146a56515421c941ccd181d8e7b75b472abf1fedce94c",
+      "compressed_bytes": 1718,
+      "uncompressed_bytes": 13354
+    },
+    "706990": {
+      "appid": 706990,
+      "count": 185,
+      "fetched_at": "2027-01-02T15:21:14.632Z",
+      "source_fields": {
+        "appid": 706990,
+        "currency": "USD",
+        "generated_at": 1798903092,
+        "count": 185
+      },
+      "file": "prices-20270102T152011Z-53316612732-706990.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-706990.jsonl.gz",
+      "sha256": "8711c75cdfc5f95abeba153b7ce8b1795fcb6a0d212148ca3092488088962883",
+      "compressed_bytes": 2047,
+      "uncompressed_bytes": 15841
+    },
+    "1070330": {
+      "appid": 1070330,
+      "count": 8,
+      "fetched_at": "2027-01-02T15:21:35.663Z",
+      "source_fields": {
+        "appid": 1070330,
+        "currency": "USD",
+        "generated_at": 1798903094,
+        "count": 8
+      },
+      "file": "prices-20270102T152011Z-53316612732-1070330.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-1070330.jsonl.gz",
+      "sha256": "25be443a751a72bddd253d419b67a1b8500615f421ae182c3d501498f255b4bd",
+      "compressed_bytes": 202,
+      "uncompressed_bytes": 730
+    },
+    "2923300": {
+      "appid": 2923300,
+      "count": 470,
+      "fetched_at": "2027-01-02T15:20:53.629Z",
+      "source_fields": {
+        "appid": 2923300,
+        "currency": "USD",
+        "generated_at": 1798903096,
+        "count": 470
+      },
+      "file": "prices-20270102T152011Z-53316612732-2923300.jsonl.gz",
+      "download_url": "https://github.com/lounya/tastyrock-mirror/releases/download/prices/prices-20270102T152011Z-53316612732-2923300.jsonl.gz",
+      "sha256": "47763c47b46156a1570ed69f6c7e822519f5e190562ae2abc1e40ce43d862072",
+      "compressed_bytes": 5506,
+      "uncompressed_bytes": 42159
+    }
+  }
+}
